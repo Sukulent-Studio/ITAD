@@ -26,9 +26,8 @@ with DAG(
     description="Проверяет HTTP-источник и записывает сырые данные в raw-слой MinIO.",
     start_date=datetime(2026, 11, 12),
     end_date=datetime(2026, 11, 12),
-    schedule_interval="@daily",
     catchup=True,
-    schedule=None,
+    schedule="@daily",
     tags=["raw"],
 ) as dag:
     wait_for_primary_source = HttpSensor(
