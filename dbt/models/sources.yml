@@ -1,0 +1,14 @@
+version: 2
+
+sources:
+  - name: raw
+    description: Исходный снимок почасовых наблюдений велопроката Сеула.
+    tables:
+      - name: seoul_bike
+        tags: [raw]
+        description: CSV Seoul Bike Sharing Demand за выбранную логическую дату загрузки.
+        config:
+          meta:
+            external_location: >-
+              read_csv_auto('s3://raw/seoul_bike/ingested_on={{ var("source_ingested_on") }}/SeoulBikeData.csv',
+              header = true, hive_partitioning = true)
