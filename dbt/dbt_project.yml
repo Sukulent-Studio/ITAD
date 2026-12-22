@@ -25,3 +25,7 @@ models:
       +tags: ["mart"]
       +materialized: external
       +format: parquet
+    metrics:
+      +tags: ["mart"]
+      +materialized: external
+      +format: parquet
