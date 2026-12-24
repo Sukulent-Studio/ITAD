@@ -21,6 +21,8 @@ models:
       +tags: ["staging"]
       +materialized: external
       +format: parquet
+      +docs:
+        node_color: "#4E6D5B"
     marts:
       +tags: ["mart"]
       +materialized: external
@@ -29,3 +31,7 @@ models:
       +tags: ["mart"]
       +materialized: external
       +format: parquet
+
+data_tests:
+  +docs:
+    node_color: "#808080"
