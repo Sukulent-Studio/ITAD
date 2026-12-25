@@ -1,52 +1,85 @@
-# ITAD Labs
+# ITAD Labs — Seoul Bike Sharing Demand
 
-Сквозной учебный data-проект курса «Информационные технологии анализа данных».
+Учебный проект курса «Информационные технологии анализа данных». Исследуем спрос на велопрокат в Сеуле по сезонам и часам суток за период с декабря 2017 года по ноябрь 2018 года.
 
-## Контур данных
+Airflow загружает исходный CSV и запускает dbt. DuckDB выполняет преобразования и проверки качества данных, а SeaweedFS хранит исходные данные, очищенные записи, карантин, витрину и метрики.
 
-```text
-Источник → raw в SeaweedFS → staging → mart → анализ и отчёт.
-```
+[Итоговый отчёт](docs/final_report.md) · [Происхождение данных](docs/lineage.md)
 
-SeaweedFS хранит файлы. Airflow ожидает и скачивает HTTP-источник. PostgreSQL используется только как база метаданных
-Airflow. DuckDB читает и записывает Parquet-объекты в SeaweedFS, а dbt задаёт SQL-модели. dbt запускается через `uv`, а не
-как отдельный Docker-сервис.
+## Настройка окружения
 
-SeaweedFS работает в одном контейнере в режиме `weed mini`. При запуске entrypoint готовит права тома и
-переключается на пользователя `seaweed`, а `S3_BUCKET=raw,staging,mart` обеспечивает создание недостающих бакетов.
-Существующие объекты сохраняются. Healthcheck проверяет подписанным S3-запросом доступность каждого бакета.
-Размер внутренних томов SeaweedFS задан равным 256 МиБ, чтобы на небольшом локальном диске хватало томов для
-служебных данных и всех трёх бакетов. Это не ограничение общего размера бакета.
+Для запуска инфраструктуры понадобятся Docker и Docker Compose. Для локальной документации dbt установите `uv` с Python 3.12.
 
-После успешной проверки airflow scheduler применяет миграции метабазы и создаёт администратора из `.env`, затем начинает
-работу. Airflow webserver запускается после успешной проверки heartbeat scheduler. Отдельные init-сервисы не нужны.
-
-Используются стандартные порты SeaweedFS: S3 API доступен на `http://localhost:8333`, а файловый интерфейс — по адресу
-`http://localhost:8888/buckets/`; в нём видны бакеты и их объекты. На хосте используются `S3_ENDPOINT`,
-`S3_ACCESS_KEY` и `S3_SECRET_KEY` из `.env`, а Airflow получает подключение `s3_conn` с адресом
-`http://seaweedfs:8333` внутри сети Compose.
-
-## Команды
-
-Команды ниже работают одинаково в PowerShell, macOS и Linux. Для `dbt` предварительно скопируйте
-`dbt/profiles.yml.example` в `dbt/profiles.yml`.
+При первом запуске скопируйте шаблон [`.env.example`](.env.example) в `.env`.
 
 ```bash
-uv run ruff check .
-
-docker compose up --build -d
-uv run --env-file .env dbt debug --project-dir dbt --profiles-dir dbt
-uv run --env-file .env dbt build --project-dir dbt --profiles-dir dbt
-uv run --env-file .env python scripts/read_raw.py --path "s3://raw/seoul_bike/ingested_on=2026-10-02/SeoulBikeData.csv"
-docker compose down
+cp .env.example .env
 ```
 
-## Структура
+Содержимое `.env` для локального запуска.
 
-- `config/` — будущие правила качества.
-- `data/source/` — неизменяемые Git-снимки для ручного fallback.
-- `airflow/dags/` — DAG'и оркестрации.
-- `src/` — код ingestion, проверки и анализа.
-- `scripts/` — кроссплатформенные точки входа для локальных проверок.
-- `dbt/` — dbt-модели, материализуемые во внешние Parquet-файлы SeaweedFS.
-- `infra/` — место для инфраструктурных материалов следующих лабораторных работ.
+```dotenv
+S3_ACCESS_KEY=s3admin
+S3_SECRET_KEY=s3admin123
+S3_ENDPOINT=localhost:8333
+
+POSTGRES_DB=airflow
+POSTGRES_USER=airflow
+POSTGRES_PASSWORD=airflow
+AIRFLOW_ADMIN_USERNAME=airflow
+AIRFLOW_ADMIN_PASSWORD=airflow
+AIRFLOW_FERNET_KEY=o2ulj8fvthAKpcBPL2dfAcy0e6HpYz16GDUYd2I0zAE=
+
+AIRFLOW_CONN_S3_CONN={"conn_type":"aws","login":"s3admin","password":"s3admin123","extra":{"endpoint_url":"http://seaweedfs:8333","region_name":"us-east-1"}}
+AIRFLOW_CONN_SOURCE_HTTP_CONN={"conn_type":"http","host":"https://archive.ics.uci.edu"}
+```
+
+При изменении ключей доступа к S3 обновите также `AIRFLOW_CONN_S3_CONN`.
+
+## Запуск проекта
+
+Выполните команды из корня репозитория.
+
+```bash
+docker compose up --build -d
+docker compose ps
+```
+
+После запуска контейнеров откройте [Airflow](http://localhost:8080) и войдите с учётными данными из `.env` (по умолчанию `airflow` / `airflow`). Включите оба DAG.
+
+- `ingest_raw` — загрузка исходного CSV в бакет `raw`.
+- `build_seoul_bike` — сборка staging, карантина, витрины и метрик после завершения загрузки.
+
+Запуски запланированы на логическую дату `2026-11-12`. Для повторной обработки этого снимка выберите существующий запуск за указанную дату и нажмите **Clear → Clear existing tasks**. Сначала выполните загрузку, затем сборку.
+
+## Документация dbt
+
+При первом запуске документации скопируйте профиль.
+
+```bash
+cp dbt/profiles.yml.example dbt/profiles.yml
+```
+
+Сгенерируйте граф зависимостей моделей и запустите сервер документации из корня проекта.
+
+```bash
+uv run --env-file .env dbt parse --project-dir dbt --profiles-dir dbt --vars '{source_ingested_on: "2026-11-12", period_start: "2017-12-01", period_end: "2018-12-01"}'
+uv run --env-file .env dbt docs generate --project-dir dbt --profiles-dir dbt --vars '{source_ingested_on: "2026-11-12", period_start: "2017-12-01", period_end: "2018-12-01"}' --no-compile --empty-catalog
+uv run --env-file .env dbt docs serve --project-dir dbt --profiles-dir dbt --host 127.0.0.1 --port 8081 --no-browser
+```
+
+## Адреса сервисов
+
+| Сервис | Адрес |
+| --- | --- |
+| Airflow — запуски и состояние DAG | [localhost:8080](http://localhost:8080) |
+| SeaweedFS — содержимое бакетов | [localhost:8888/buckets/](http://localhost:8888/buckets/) |
+| dbt Docs — документация моделей (после запуска сервера dbt) | [localhost:8081](http://localhost:8081) |
+
+## Остановка
+
+Для остановки сервера dbt Docs нажмите `Ctrl+C` в его терминале. Для остановки контейнеров выполните следующую команду.
+
+```bash
+docker compose down
+```
