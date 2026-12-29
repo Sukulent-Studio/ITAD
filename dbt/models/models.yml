@@ -1,0 +1,22 @@
+version: 2
+
+models:
+  - name: staging
+    description: Почасовые наблюдения, прошедшие критические правила ЛР № 3.
+  - name: quarantine
+    description: Исключённые наблюдения со всеми причинами карантина.
+  - name: rent
+    description: Одна строка на дату и час наблюдения велопроката Сеула.
+    columns:
+      - name: date
+        data_tests: [not_null]
+      - name: hour
+        data_tests: [not_null]
+  - name: overall_metrics
+    description: Итоги по всем наблюдениям выбранного периода.
+  - name: hourly_metrics
+    description: Метрики и доля аренд по часу суток.
+  - name: segment_metrics
+    description: Метрики по сезону и часу суток.
+  - name: distribution_values
+    description: Отдельные значения числа аренд по рабочим часам для гистограммы.
